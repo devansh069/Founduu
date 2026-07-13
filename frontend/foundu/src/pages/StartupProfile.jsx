@@ -1,0 +1,1048 @@
+import { useState, useEffect, useRef } from "react";
+import { getUserId } from "../utils/authUtils";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import api from "../utils/axiosConfig";
+import { toast } from "react-toastify";
+import Footer from "../components/Footer";
+import { getImageUrl } from "../utils/imageUtils";
+/**
+ * Startup Profile Page Component
+ * Multi-step profile completion page for startups
+ */
+
+const StartupProfile = () => {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const targetUserId = searchParams.get("id");
+  const currentUserId = getUserId();
+
+  const [currentStep, setCurrentStep] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [userBasicInfo, setUserBasicInfo] = useState(null);
+  const isReadOnly = targetUserId && targetUserId !== currentUserId;
+
+  const gradientBlue = {
+    background:
+      "linear-gradient(180deg, rgba(2, 0, 36, 1) 16%, rgba(9, 9, 121, 1) 100%)",
+  };
+
+  const [formData, setFormData] = useState({
+    startupName: "",
+    ownerPhone: "+91",
+    startupLogo: null,
+    founderType: "",
+    founderRole: "",
+    whyBuilding: "",
+    superpower: "",
+    superpowerOther: "",
+    weaknesses: [],
+    hoursPerWeek: "",
+    cofounderType: [],
+    problemSolving: "",
+    whoHasProblem: "",
+    problemImpact: "",
+    solutionBuilding: "",
+    monetization: "",
+    unfairAdvantage: "",
+    monthlyInvestment: "",
+    survivalWithoutRevenue: "",
+    biggestRisk: "",
+    currentNeed: "",
+    outcome30Days: "",
+    executionFailures: "",
+    trustFactors: [],
+    useVendors: "",
+    vendorCategories: [],
+    vendorPreference: [],
+    currentStage: "",
+    growthBlocker: "",
+    magicFix: "",
+    dashboards: [],
+    currentTools: "",
+  });
+
+  const hasFetched = useRef(false);
+
+  useEffect(() => {
+    const userId = targetUserId || currentUserId;
+    if (!userId) {
+      navigate("/login-signup");
+      return;
+    }
+    if (!hasFetched.current) {
+      hasFetched.current = true;
+      fetchUserData(userId);
+      fetchProfile(userId);
+    }
+  }, [navigate, targetUserId, currentUserId]);
+  // Fetch user registration info for auto-fill
+  const fetchUserData = async (userId) => {
+    try {
+      const response = await api.get(`/api/users/${userId}`);
+      const user = response.data.success ? response.data.data : response.data;
+      setUserBasicInfo(user);
+      // Auto-fill startupName if it's currently empty
+      setFormData((prev) => ({
+        ...prev,
+        startupName: prev.startupName || user.full_name || "",
+      }));
+    } catch (error) {
+      console.error("Error fetching user data:", error);
+    }
+  };
+  // Fetch profile by user ID
+  const fetchProfile = async (userId) => {
+    try {
+      const response = await api.get(`/api/startup-profiles/user/${userId}`);
+      const profile = response.data;
+      // Helper to parse JSON safely
+      const safeParse = (data) => {
+        if (!data) return [];
+        if (typeof data === "string") {
+          try {
+            return JSON.parse(data);
+          } catch (e) {
+            return [];
+          }
+        }
+        return Array.isArray(data) ? data : [];
+      };
+
+      // Map database fields to form state
+      setFormData({
+        startupName: profile.startup_name || "",
+        ownerPhone: profile.owner_phone || "+91",
+        startupLogo: profile.startup_logo_url || null,
+        founderType: profile.founder_type?.startsWith("any one working with startup") ? "any one working with startup" : profile.founder_type || "",
+        founderRole: profile.founder_type?.includes(" - ") ? profile.founder_type.split(" - ")[1] : "",
+        whyBuilding: profile.why_building || "",
+        superpower: profile.superpower || "",
+        superpowerOther: profile.superpower_other || "",
+        weaknesses: safeParse(profile.weaknesses),
+        hoursPerWeek: profile.hours_per_week || "",
+        cofounderType: safeParse(profile.cofounder_type),
+        problemSolving: profile.problem_solving || "",
+        whoHasProblem: profile.who_has_problem || "",
+        problemImpact: profile.problem_impact || "",
+        solutionBuilding: profile.solution_building || "",
+        monetization: profile.monetization || "",
+        unfairAdvantage: profile.unfair_advantage || "",
+        monthlyInvestment: profile.monthly_investment || "",
+        survivalWithoutRevenue: profile.survival_without_revenue || "",
+        biggestRisk: profile.biggest_risk || "",
+        currentNeed: profile.current_need || "",
+        outcome30Days: profile.outcome_30_days || "",
+        executionFailures: profile.execution_failures || "",
+        trustFactors: safeParse(profile.trust_factors),
+        useVendors: profile.use_vendors || "",
+        vendorCategories: safeParse(profile.vendor_categories),
+        vendorPreference: safeParse(profile.vendor_preference),
+        currentStage: profile.current_stage || "",
+        growthBlocker: profile.growth_blocker || "",
+        magicFix: profile.magic_fix || "",
+        dashboards: safeParse(profile.dashboards),
+        currentTools: profile.current_tools || "",
+      });
+
+      toast.success("Profile loaded successfully");
+    } catch (err) {
+      // Profile doesn't exist yet, which is fine
+      if (err.response?.status !== 404) {
+        console.error("Error fetching profile:", err);
+        toast.error("Failed to load profile");
+      }
+    }
+  };
+
+  /**
+   * Handle input changes
+   */
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
+  };
+
+  const handleFileChange = (e) => {
+    const { name, files } = e.target;
+    if (files && files[0]) {
+      setFormData((prev) => ({ ...prev, [name]: files[0] }));
+    }
+  };
+  /**
+   * Handle checkbox/array changes
+   */
+  const handleArrayChange = (field, value) => {
+    setFormData((prev) => ({
+      ...prev,
+      [field]: prev[field].includes(value)
+        ? prev[field].filter((item) => item !== value)
+        : [...prev[field], value],
+    }));
+  };
+  /**
+   * Validate fields for the current step only
+   */
+  const validateCurrentStep = () => {
+    const errors = [];
+    switch (currentStep) {
+      case 1: // Basic Details
+        if (!formData.startupName?.trim()) errors.push("Startup Name is required");
+        if (!formData.founderType?.trim()) errors.push("Founder type is required");
+        if (formData.founderType === "any one working with startup" && !formData.founderRole?.trim()) errors.push("Role is required");
+        if (!formData.ownerPhone?.trim() || formData.ownerPhone === "+91") errors.push("Owner Phone Number is required");
+        if (!formData.problemSolving?.trim()) errors.push("Problem solving is required");
+        break;
+      case 2: // Business Details
+        if (formData.cofounderType.length === 0) errors.push("At least one co-founder type is required");
+        if (!formData.whoHasProblem?.trim()) errors.push("Who has the problem is required");
+        if (!formData.solutionBuilding?.trim()) errors.push("Solution building is required");
+        if (!formData.monetization?.trim()) errors.push("Monetization is required");
+        if (!formData.unfairAdvantage?.trim()) errors.push("Unfair advantage is required");
+        if (!formData.survivalWithoutRevenue?.trim()) errors.push("Survival without revenue is required");
+        if (!formData.currentNeed?.trim()) errors.push("Current need is required");
+        if (!formData.outcome30Days?.trim()) errors.push("30-day outcome is required");
+        if (!formData.executionFailures?.trim()) errors.push("Execution failures is required");
+        if (formData.trustFactors.length === 0) errors.push("At least one trust factor is required");
+        if (!formData.useVendors?.trim()) errors.push("Vendor usage is required");
+        if (!formData.currentStage?.trim()) errors.push("Current stage is required");
+        if (!formData.growthBlocker?.trim()) errors.push("Growth blocker is required");
+        if (formData.dashboards.length === 0) errors.push("At least one dashboard is required");
+        break;
+      default:
+        break;
+    }
+    return errors;
+  };
+  /**
+   * Handle Next button click
+   */
+  const handleNext = () => {
+    const errors = validateCurrentStep();
+    if (errors.length > 0) {
+      errors.forEach((error) => toast.error(error));
+      return;
+    }
+    if (currentStep < 2) {
+      setCurrentStep((s) => s + 1);
+      toast.success(`Step ${currentStep} completed!`);
+    }
+  };
+  /**
+   * Handle Back button
+   */
+  const handleBack = () => {
+    if (currentStep > 1) {
+      setCurrentStep((s) => s - 1);
+    }
+  };
+  /**
+   * Handle form submission
+   */
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    // Safety check – submit only on step 2
+    if (currentStep !== 2) {
+      toast.error("Please complete all steps before submitting");
+      return;
+    }
+    // Validate current step (step 7)
+    const errors = validateCurrentStep();
+    if (errors.length > 0) {
+      errors.forEach((error) => toast.error(error));
+      return;
+    }
+    const userId = getUserId();
+    if (!userId) {
+      toast.error("User not logged in. Please log in again.");
+      navigate("/login-signup");
+      return;
+    }
+    setLoading(true);
+    try {
+      const data = new FormData();
+      data.append("user_id", Number(userId));
+      data.append("startup_name", formData.startupName);
+      data.append("owner_phone", formData.ownerPhone);
+      if (formData.startupLogo instanceof File) {
+        data.append("startup_logo", formData.startupLogo);
+      } else if (formData.startupLogo) {
+        data.append("startup_logo_url", formData.startupLogo);
+      }
+      data.append("founderType", formData.founderType === "any one working with startup" ? formData.founderType + " - " + formData.founderRole : formData.founderType);
+      data.append("whyBuilding", formData.whyBuilding);
+      data.append("superpower", formData.superpower);
+      data.append("superpowerOther", formData.superpowerOther);
+      data.append("weaknesses", JSON.stringify(formData.weaknesses));
+      data.append("hoursPerWeek", formData.hoursPerWeek);
+      data.append("cofounderType", JSON.stringify(formData.cofounderType));
+      data.append("problemSolving", formData.problemSolving);
+      data.append("whoHasProblem", formData.whoHasProblem);
+      data.append("problemImpact", formData.problemImpact);
+      data.append("solutionBuilding", formData.solutionBuilding);
+      data.append("monetization", formData.monetization);
+      data.append("unfairAdvantage", formData.unfairAdvantage);
+      data.append("monthlyInvestment", formData.monthlyInvestment);
+      data.append("survivalWithoutRevenue", formData.survivalWithoutRevenue);
+      data.append("biggestRisk", formData.biggestRisk);
+      data.append("currentNeed", formData.currentNeed);
+      data.append("outcome30Days", formData.outcome30Days);
+      data.append("executionFailures", formData.executionFailures);
+      data.append("trustFactors", JSON.stringify(formData.trustFactors));
+      data.append("useVendors", formData.useVendors);
+      data.append(
+        "vendorCategories",
+        JSON.stringify(formData.vendorCategories),
+      );
+      data.append(
+        "vendorPreference",
+        JSON.stringify(formData.vendorPreference),
+      );
+      data.append("currentStage", formData.currentStage);
+      data.append("growthBlocker", formData.growthBlocker);
+      data.append("magicFix", formData.magicFix);
+      data.append("dashboards", JSON.stringify(formData.dashboards));
+      data.append("currentTools", formData.currentTools);
+      const response = await api.post(`/api/startup-profiles`, data, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      console.log("Profile created:", response.data);
+      toast.success("Profile created successfully! Redirecting...");
+      setTimeout(() => {
+        navigate("/startup-dashboard");
+      }, 1500);
+    } catch (err) {
+      console.error("Error saving profile:", err);
+      const errorMessage =
+        err.response?.data?.message ||
+        err.response?.data?.error ||
+        "Failed to save profile. Please try again.";
+      toast.error(errorMessage);
+    } finally {
+      setLoading(false);
+    }
+  };
+  const gradientBlackToBlue = {
+    background:
+      "linear-gradient(180deg, rgba(2, 0, 36, 1) 16%, rgba(9, 9, 121, 1) 100%)",
+  };
+  return (
+    <div className="min-h-screen flex flex-col" style={gradientBlackToBlue}>
+      <div className="pt-20 md:pt-16 pb-8">
+        <div className="max-w-7xl mx-auto px-4 md:px-8 py-4">
+          {/* Step Indicator */}
+          <div className="mb-6">
+            <div className="flex items-center justify-center space-x-1 sm:space-x-2 mb-6 flex-wrap gap-y-2">
+              {[1, 2].map((step) => (
+                <div key={step} className="flex items-center">
+                  <div
+                    className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center font-bold text-[10px] sm:text-xs ${
+                      currentStep >= step
+                        ? "bg-blue-500 text-white"
+                        : "bg-gray-700/50 text-gray-400"
+                    }`}
+                  >
+                    {step}
+                  </div>
+                  {step < 2 && (
+                    <div
+                      className={`w-4 sm:w-8 h-1 ${
+                        currentStep > step ? "bg-blue-500" : "bg-gray-700/50"
+                      }`}
+                    ></div>
+                  )}
+                </div>
+              ))}
+            </div>
+            <h1 className="text-2xl md:text-3xl font-bold text-white mb-1 text-center">
+              Complete Your Startup Profile
+            </h1>
+            <p className="text-blue-200 text-sm text-center">
+              Step {currentStep} of 2 - Fill in your details to connect with the
+              right talent
+            </p>
+          </div>
+          <form onSubmit={handleSubmit} className="space-y-6">
+
+            {/* Step 1: Basic Details */}
+            {currentStep === 1 && (
+              <div className="flex justify-center">
+                <div className="w-full md:w-[85%] lg:w-[75%]">
+                  <div
+                    className="rounded-xl p-[1px] md:p-[2px] transition-all duration-300"
+                    style={gradientBlue}
+                  >
+                    <div className="bg-gray-800/60 backdrop-blur-md rounded-xl p-5 sm:p-8 md:p-12 space-y-6 md:space-y-8 border border-white/10">
+                      <div>
+                        <h2 className="text-2xl md:text-3xl font-bold mb-2 text-blue-300">
+                          STEP 1 - Basic Details
+                        </h2>
+                        <p className="text-sm text-gray-400 italic mb-6">
+                          (these will be shown on your profile except the phone number)
+                        </p>
+                      </div>
+                      
+                      {/* Startup Name */}
+                      <div>
+                        <label
+                          htmlFor="startupName"
+                          className="block text-sm font-medium text-white mb-2"
+                        >
+                          Startup Name <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          id="startupName"
+                          name="startupName"
+                          value={formData.startupName}
+                          onChange={handleChange}
+                          className="w-full px-3 py-2 border border-white/30 bg-gray-800/50 text-white rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all duration-200 text-sm placeholder-gray-400"
+                          placeholder="Enter your startup name"
+                        />
+                      </div>
+
+                      {/* Startup Logo */}
+                      <div>
+                        <label
+                          htmlFor="startupLogo"
+                          className="block text-sm font-medium text-white mb-2"
+                        >
+                          Startup Logo{" "}
+                          <span className="text-blue-300 font-normal">
+                            (Upload File)
+                          </span>
+                        </label>
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
+                          <div className="flex-grow relative">
+                            <input
+                              type="file"
+                              id="startupLogo"
+                              name="startupLogo"
+                              accept="image/*"
+                              onChange={handleFileChange}
+                              className="w-full px-3 py-2 border border-white/30 bg-gray-800/50 text-white rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all duration-200 text-xs sm:text-sm file:mr-4 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:text-[10px] sm:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer"
+                            />
+                          </div>
+                          {formData.startupLogo && (
+                            <div className="w-16 h-16 sm:w-12 sm:h-12 rounded-lg border border-blue-500/30 overflow-hidden shrink-0 bg-gray-900 flex items-center justify-center self-center sm:self-auto">
+                              <img
+                                src={
+                                  formData.startupLogo instanceof File
+                                    ? URL.createObjectURL(formData.startupLogo)
+                                    : getImageUrl(formData.startupLogo)
+                                }
+                                alt="Logo Preview"
+                                className="max-w-full max-h-full object-contain"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Owner Phone */}
+                      <div>
+                        <label
+                          htmlFor="ownerPhone"
+                          className="block text-sm font-medium text-white mb-2"
+                        >
+                          Owner Phone (Your Phone Number){" "}
+                          <span className="text-red-500">*</span>
+                        </label>
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            id="ownerPhone"
+                            name="ownerPhone"
+                            value={formData.ownerPhone}
+                            onChange={handleChange}
+                            className="w-full px-3 py-2 border border-white/30 bg-gray-800/50 text-white rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all duration-200 text-sm placeholder-gray-400"
+                            placeholder="+91 XXXXX XXXXX"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Q7: What problem are you solving? */}
+                      <div>
+                        <label
+                          htmlFor="problemSolving"
+                          className="block text-sm font-medium text-white mb-2"
+                        >
+                          1. What problem are you solving?{" "}
+                          <span className="text-red-500">*</span>
+                        </label>
+                        <textarea
+                          id="problemSolving"
+                          name="problemSolving"
+                          value={formData.problemSolving}
+                          onChange={handleChange}
+                          rows="3"
+                          className="w-full px-3 py-2 border border-white/30 bg-gray-800/50 text-white rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all duration-200 resize-none text-sm placeholder-gray-400"
+                          placeholder="Describe the problem..."
+                        />
+                      </div>
+
+                      {/* Q1: What best describes you right now? */}
+                      <div>
+                        <label className="block text-sm font-medium text-white mb-2">
+                          2. What best describes you right now?{" "}
+                          <span className="text-red-500">*</span>
+                        </label>
+                        <div className="space-y-2">
+                          {[
+                            "Solo founder",
+                            "Co-founder team",
+                            "any one working with startup",
+                            "Aspiring founder (idea stage)",
+                          ].map((option) => (
+                            <label
+                              key={option}
+                              className="flex items-center cursor-pointer"
+                            >
+                              <input
+                                type="radio"
+                                name="founderType"
+                                value={option}
+                                checked={formData.founderType === option}
+                                onChange={handleChange}
+                                className="w-4 h-4 text-blue-500 focus:ring-blue-500 border-gray-300"
+                              />
+                              <span className="ml-2 text-sm text-white">
+                                {option}
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Conditional Role Selection */}
+                      {formData.founderType === "any one working with startup" && (
+                        <div>
+                          <label className="block text-sm font-medium text-white mb-2">
+                            What is your role? <span className="text-red-500">*</span>
+                          </label>
+                          <select
+                            name="founderRole"
+                            value={formData.founderRole}
+                            onChange={handleChange}
+                            className="w-full px-3 py-2 border border-white/30 bg-gray-800/50 text-white rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all duration-200 cursor-pointer text-sm"
+                          >
+                            <option value="">Select your role</option>
+                            <option value="CTO">CTO</option>
+                            <option value="CMO">CMO</option>
+                            <option value="CFO">CFO</option>
+                            <option value="part of founding team">part of founding team</option>
+                            <option value="normal employee">normal employee</option>
+                          </select>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+            
+            {/* Step 2: Business Details */}
+            {currentStep === 2 && (
+              <div className="flex justify-center">
+                <div className="w-full md:w-[85%] lg:w-[75%]">
+                  <div
+                    className="rounded-xl p-[1px] md:p-[2px] transition-all duration-300"
+                    style={gradientBlue}
+                  >
+                    <div className="bg-gray-800/60 backdrop-blur-md rounded-xl p-5 sm:p-8 md:p-12 space-y-6 md:space-y-8 border border-white/10">
+                      <div>
+                        <h2 className="text-2xl md:text-3xl font-bold mb-2 text-blue-300">
+                          STEP 2 - Business Details
+                        </h2>
+                        <p className="text-sm text-gray-400 italic mb-6">
+                          (these all details will not be shown on your profile just for our ai to matchmake)
+                        </p>
+                      </div>
+
+                      {/* Moving Q6 here */}
+                      <div>
+                        <label className="block text-sm font-medium text-white mb-2">
+                          3. What type of co-founder would you work best with?{" "}
+                          <span className="text-red-500">*</span>
+                        </label>
+                        <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                          {[
+                            "Visionary",
+                            "Executor",
+                            "Operator",
+                            "Growth hacker",
+                            "Tech architect",
+                          ].map((option) => (
+                            <label
+                              key={option}
+                              className="flex items-center cursor-pointer"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={formData.cofounderType.includes(option)}
+                                onChange={() =>
+                                  handleArrayChange("cofounderType", option)
+                                }
+                                className="w-4 h-4 rounded text-blue-500 focus:ring-blue-500 border-gray-300"
+                              />
+                              <span className="ml-2 text-sm text-white">
+                                {option}
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Q8 -> 4 */}
+                      <div>
+                        <label
+                          htmlFor="whoHasProblem"
+                          className="block text-sm font-medium text-white mb-2"
+                        >
+                          4. Who exactly has this problem?{" "}
+                          <span className="text-red-500">*</span>
+                        </label>
+                        <textarea
+                          id="whoHasProblem"
+                          name="whoHasProblem"
+                          value={formData.whoHasProblem}
+                          onChange={handleChange}
+                          rows="3"
+                          className="w-full px-3 py-2 border border-white/30 bg-gray-800/50 text-white rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all duration-200 resize-none text-sm placeholder-gray-400"
+                          placeholder="Describe the target audience..."
+                        />
+                      </div>
+
+                      {/* Q10 -> 5 */}
+                      <div>
+                        <label
+                          htmlFor="solutionBuilding"
+                          className="block text-sm font-medium text-white mb-2"
+                        >
+                          5. What solution are you building?{" "}
+                          <span className="text-red-500">*</span>
+                        </label>
+                        <textarea
+                          id="solutionBuilding"
+                          name="solutionBuilding"
+                          value={formData.solutionBuilding}
+                          onChange={handleChange}
+                          rows="3"
+                          className="w-full px-3 py-2 border border-white/30 bg-gray-800/50 text-white rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all duration-200 resize-none text-sm placeholder-gray-400"
+                          placeholder="Describe your solution..."
+                        />
+                      </div>
+
+                      {/* Q11 -> 6 */}
+                      <div>
+                        <label className="block text-sm font-medium text-white mb-2">
+                          6. How will you make money?{" "}
+                          <span className="text-red-500">*</span>
+                        </label>
+                        <select
+                          name="monetization"
+                          value={formData.monetization}
+                          onChange={handleChange}
+                          className="w-full px-3 py-2 border border-white/30 bg-gray-800/50 text-white rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all duration-200 cursor-pointer text-sm"
+                        >
+                          <option value="">Select monetization model</option>
+                          <option value="Subscription">Subscription</option>
+                          <option value="One-time">One-time</option>
+                          <option value="Commission">Commission</option>
+                          <option value="Enterprise">Enterprise</option>
+                          <option value="Not sure">Not sure</option>
+                        </select>
+                      </div>
+
+                      {/* Q12 -> 7 */}
+                      <div>
+                        <label
+                          htmlFor="unfairAdvantage"
+                          className="block text-sm font-medium text-white mb-2"
+                        >
+                          7. What is your unfair advantage?{" "}
+                          <span className="text-red-500">*</span>
+                        </label>
+                        <textarea
+                          id="unfairAdvantage"
+                          name="unfairAdvantage"
+                          value={formData.unfairAdvantage}
+                          onChange={handleChange}
+                          rows="3"
+                          className="w-full px-3 py-2 border border-white/30 bg-gray-800/50 text-white rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all duration-200 resize-none text-sm placeholder-gray-400"
+                          placeholder="Describe your unfair advantage..."
+                        />
+                      </div>
+
+                      {/* Q14 -> 8 */}
+                      <div>
+                        <label className="block text-sm font-medium text-white mb-2">
+                          8. How long can you survive without revenue?{" "}
+                          <span className="text-red-500">*</span>
+                        </label>
+                        <div className="space-y-2">
+                          {[
+                            "1–3 months",
+                            "3–6 months",
+                            "6–12 months",
+                            "12+ months",
+                          ].map((option) => (
+                            <label
+                              key={option}
+                              className="flex items-center cursor-pointer"
+                            >
+                              <input
+                                type="radio"
+                                name="survivalWithoutRevenue"
+                                value={option}
+                                checked={
+                                  formData.survivalWithoutRevenue === option
+                                }
+                                onChange={handleChange}
+                                className="w-4 h-4 text-blue-500 focus:ring-blue-500 border-gray-300"
+                              />
+                              <span className="ml-2 text-sm text-white">
+                                {option}
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Q16 -> 9 */}
+                      <div>
+                        <label className="block text-sm font-medium text-white mb-2">
+                          9. What do you need right now?{" "}
+                          <span className="text-red-500">*</span>
+                        </label>
+                        <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                          {[
+                            "Co-founder",
+                            "Freelancer",
+                            "Full-time hire",
+                            "Vendor",
+                            "Not sure",
+                          ].map((option) => (
+                            <label
+                              key={option}
+                              className="flex items-center cursor-pointer"
+                            >
+                              <input
+                                type="radio"
+                                name="currentNeed"
+                                value={option}
+                                checked={formData.currentNeed === option}
+                                onChange={handleChange}
+                                className="w-4 h-4 text-blue-500 focus:ring-blue-500 border-gray-300"
+                              />
+                              <span className="ml-2 text-sm text-white">
+                                {option}
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Q17 -> 10 */}
+                      <div>
+                        <label
+                          htmlFor="outcome30Days"
+                          className="block text-sm font-medium text-white mb-2"
+                        >
+                          10. What outcome must be achieved in the next 30 days?{" "}
+                          <span className="text-red-500">*</span>
+                        </label>
+                        <textarea
+                          id="outcome30Days"
+                          name="outcome30Days"
+                          value={formData.outcome30Days}
+                          onChange={handleChange}
+                          rows="3"
+                          className="w-full px-3 py-2 border border-white/30 bg-gray-800/50 text-white rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all duration-200 resize-none text-sm placeholder-gray-400"
+                          placeholder="Describe the required outcome..."
+                        />
+                      </div>
+
+                      {/* Q18 -> 11 */}
+                      <div>
+                        <label
+                          htmlFor="executionFailures"
+                          className="block text-sm font-medium text-white mb-2"
+                        >
+                          11. What usually goes wrong when you try to execute?{" "}
+                          <span className="text-red-500">*</span>
+                        </label>
+                        <textarea
+                          id="executionFailures"
+                          name="executionFailures"
+                          value={formData.executionFailures}
+                          onChange={handleChange}
+                          rows="3"
+                          className="w-full px-3 py-2 border border-white/30 bg-gray-800/50 text-white rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all duration-200 resize-none text-sm placeholder-gray-400"
+                          placeholder="Describe common execution issues..."
+                        />
+                      </div>
+
+                      {/* Q19 -> 12 */}
+                      <div>
+                        <label className="block text-sm font-medium text-white mb-2">
+                          12. What would make you trust an AI-recommended person
+                          or vendor? <span className="text-red-500">*</span>
+                        </label>
+                        <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                          {[
+                            "Proof of work",
+                            "Trial sprint",
+                            "Credibility score",
+                            "Peer reviews",
+                            "Clear milestones",
+                          ].map((option) => (
+                            <label
+                              key={option}
+                              className="flex items-center cursor-pointer"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={formData.trustFactors.includes(option)}
+                                onChange={() =>
+                                  handleArrayChange("trustFactors", option)
+                                }
+                                className="w-4 h-4 rounded text-blue-500 focus:ring-blue-500 border-gray-300"
+                              />
+                              <span className="ml-2 text-sm text-white">
+                                {option}
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Q20 -> 13 */}
+                      <div>
+                        <label className="block text-sm font-medium text-white mb-2">
+                          13. Do you use vendors today?{" "}
+                          <span className="text-red-500">*</span>
+                        </label>
+                        <div className="space-y-2">
+                          {["Yes", "No"].map((option) => (
+                            <label
+                              key={option}
+                              className="flex items-center cursor-pointer"
+                            >
+                              <input
+                                type="radio"
+                                name="useVendors"
+                                value={option}
+                                checked={formData.useVendors === option}
+                                onChange={handleChange}
+                                className="w-4 h-4 text-blue-500 focus:ring-blue-500 border-gray-300"
+                              />
+                              <span className="ml-2 text-sm text-white">
+                                {option}
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Q21 & Q22 -> 14 & 15 */}
+                      {formData.useVendors === "Yes" && (
+                        <>
+                          <div>
+                            <label className="block text-sm font-medium text-white mb-2">
+                              14. If yes, which categories? (Multi-select)
+                            </label>
+                            <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                              {[
+                                "Product dev",
+                                "UI/UX",
+                                "Marketing",
+                                "Legal",
+                                "Finance",
+                                "DevOps",
+                                "Support",
+                              ].map((option) => (
+                                <label
+                                  key={option}
+                                  className="flex items-center cursor-pointer"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={formData.vendorCategories.includes(
+                                      option,
+                                    )}
+                                    onChange={() =>
+                                      handleArrayChange(
+                                        "vendorCategories",
+                                        option,
+                                      )
+                                    }
+                                    className="w-4 h-4 rounded text-blue-500 focus:ring-blue-500 border-gray-300"
+                                  />
+                                  <span className="ml-2 text-sm text-white">
+                                    {option}
+                                  </span>
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                          <div>
+                            <label className="block text-sm font-medium text-white mb-2">
+                              15. When do you prefer a vendor over hiring?
+                              (Multi-select)
+                            </label>
+                            <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                              {[
+                                "Urgent",
+                                "Fixed scope",
+                                "Lack expertise",
+                                "Accountability",
+                                "Cost control",
+                              ].map((option) => (
+                                <label
+                                  key={option}
+                                  className="flex items-center cursor-pointer"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={formData.vendorPreference.includes(
+                                      option,
+                                    )}
+                                    onChange={() =>
+                                      handleArrayChange(
+                                        "vendorPreference",
+                                        option,
+                                      )
+                                    }
+                                    className="w-4 h-4 rounded text-blue-500 focus:ring-blue-500 border-gray-300"
+                                  />
+                                  <span className="ml-2 text-sm text-white">
+                                    {option}
+                                  </span>
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                        </>
+                      )}
+
+                      {/* Q23 -> 16 */}
+                      <div>
+                        <label className="block text-sm font-medium text-white mb-2">
+                          16. What stage are you at?{" "}
+                          <span className="text-red-500">*</span>
+                        </label>
+                        <select
+                          name="currentStage"
+                          value={formData.currentStage}
+                          onChange={handleChange}
+                          className="w-full px-3 py-2 border border-white/30 bg-gray-800/50 text-white rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all duration-200 cursor-pointer text-sm"
+                        >
+                          <option value="">Select stage</option>
+                          <option value="Idea">Idea</option>
+                          <option value="MVP">MVP</option>
+                          <option value="Early traction">Early traction</option>
+                          <option value="Scaling">Scaling</option>
+                        </select>
+                      </div>
+
+                      {/* Q24 -> 17 */}
+                      <div>
+                        <label
+                          htmlFor="growthBlocker"
+                          className="block text-sm font-medium text-white mb-2"
+                        >
+                          17. What is blocking your growth today?{" "}
+                          <span className="text-red-500">*</span>
+                        </label>
+                        <textarea
+                          id="growthBlocker"
+                          name="growthBlocker"
+                          value={formData.growthBlocker}
+                          onChange={handleChange}
+                          rows="3"
+                          className="w-full px-3 py-2 border border-white/30 bg-gray-800/50 text-white rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all duration-200 resize-none text-sm placeholder-gray-400"
+                          placeholder="Describe growth blockers..."
+                        />
+                      </div>
+
+                      {/* Q26 -> 18 */}
+                      <div>
+                        <label className="block text-sm font-medium text-white mb-2">
+                          18. Which dashboards would you use weekly?{" "}
+                          <span className="text-red-500">*</span>
+                        </label>
+                        <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                          {[
+                            "CRM",
+                            "Hiring",
+                            "Support",
+                            "Execution",
+                            "Business Health",
+                          ].map((option) => (
+                            <label
+                              key={option}
+                              className="flex items-center cursor-pointer"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={formData.dashboards.includes(option)}
+                                onChange={() =>
+                                  handleArrayChange("dashboards", option)
+                                }
+                                className="w-4 h-4 rounded text-blue-500 focus:ring-blue-500 border-gray-300"
+                              />
+                              <span className="ml-2 text-sm text-white">
+                                {option}
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Navigation Buttons */}
+            <div className="flex flex-col sm:flex-row justify-between pt-6 gap-4">
+              {currentStep > 1 && (
+                <button
+                  type="button"
+                  onClick={handleBack}
+                  className="px-8 py-4 rounded-xl font-bold text-base border-2 border-blue-500/50 text-blue-300 hover:bg-blue-500 hover:text-white transition-all duration-200 order-2 sm:order-1"
+                >
+                  Back
+                </button>
+              )}
+              <div className="hidden sm:block flex-1"></div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  if (currentStep < 2) {
+                    handleNext();
+                  } else {
+                    handleSubmit(e);
+                  }
+                }}
+                disabled={loading}
+                className={`text-white px-10 py-4 rounded-xl font-bold text-base hover:shadow-lg transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed order-1 sm:order-2 ${
+                  currentStep < 2 ? 'bg-blue-600 hover:bg-blue-500' : 'bg-green-600 hover:bg-green-500'
+                }`}
+              >
+                {currentStep < 2 ? 'Save and Next' : (loading ? 'Saving...' : 'Save Details')}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+      <Footer />
+    </div>
+  );
+};
+export default StartupProfile;
